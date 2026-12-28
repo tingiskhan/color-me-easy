@@ -28,11 +28,14 @@ class Settings(BaseSettings):
     # Enforced by reading in chunks, never by trusting Content-Length.
     max_upload_bytes: int = 15 * 1024 * 1024
     upload_chunk_bytes: int = 64 * 1024
-    # Allowlist checked against Pillow's detected format, not the client-supplied MIME type.
-    # MPO is the multi-picture JPEG container iPhones write for HDR and portrait shots; the
-    # first frame is an ordinary JPEG, which is the one Pillow hands us.
-    allowed_formats: frozenset[str] = frozenset({"JPEG", "PNG", "WEBP", "MPO"})
-    max_image_pixels: int = 40_000_000  # decompression-bomb guard
+    # Multipart boundaries and the other form fields, allowed on top of the file itself.
+    max_form_overhead_bytes: int = 64 * 1024
+    # The only decoders Pillow may try, whatever MIME type the client claims.
+    # JPEG covers MPO too, the multi-picture container iPhones write for HDR and portrait shots:
+    # Pillow opens it through the JPEG plugin, and the first frame is an ordinary JPEG.
+    allowed_formats: frozenset[str] = frozenset({"JPEG", "PNG", "WEBP"})
+    # Decompression-bomb guard. Room for a 48 MP phone photo; decoding one takes ~0.2 GB.
+    max_image_pixels: int = 50_000_000
 
     # --- Render size ------------------------------------------------------------------------
     target_px_final: int = 1800

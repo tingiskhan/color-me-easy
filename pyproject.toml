@@ -2,7 +2,7 @@
 # module can be added under members without touching anything else.
 [project]
 name = "color-me-easy"
-version = "0.1.0"
+version = "0.1.1"
 description = "Image-to-coloring-page converter with vector (SVG/PDF) output"
 readme = "README.md"
 requires-python = ">=3.12"

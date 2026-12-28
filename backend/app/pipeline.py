@@ -9,6 +9,7 @@ Nothing is written to disk — Pillow works in memory, potrace on stdin/stdout.
 import logging
 import re
 import subprocess
+import threading
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -26,15 +27,15 @@ from app.generative import to_line_art as generate_line_art
 
 logger = logging.getLogger(__name__)
 
-Image.MAX_IMAGE_PIXELS = settings.max_image_pixels  # decompression-bomb guard
+Image.MAX_IMAGE_PIXELS = settings.max_image_pixels
+
+# One full-size photo at a time: a decoded frame can take ~0.2 GB, and requests run in a threadpool
+# of 40. Decoding is short next to the model call, so waiting here costs little.
+_decode_lock = threading.Lock()
 
 
 class PipelineError(Exception):
     """Bad input: undecodable, too many pixels, or otherwise unusable. Maps to HTTP 400."""
-
-
-class UnsupportedFormatError(PipelineError):
-    """Decoded fine, but the format is not on the allowlist."""
 
 
 class VectorizeError(Exception):
@@ -60,28 +61,37 @@ def _turdsize(detail: int) -> int:
 
 def _decode(data: bytes, target_px: int) -> Image.Image:
     """Decode, orient and downscale, with every hostile-input guard applied."""
-    try:
-        img = Image.open(BytesIO(data))
-        detected = img.format  # capture before any transform drops it
-        img.load()  # force decode inside the bomb guard
-    except Image.DecompressionBombError as exc:
-        raise PipelineError("image has too many pixels") from exc
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise PipelineError(f"could not decode image: {exc}") from exc
+    with _decode_lock:
+        try:
+            # `formats` keeps every other decoder away from the upload.
+            img = Image.open(BytesIO(data), formats=sorted(settings.allowed_formats))
+            # Pillow itself only warns up to twice its limit. Checked on the header, before decoding.
+            if img.width * img.height > settings.max_image_pixels:
+                raise PipelineError("image has too many pixels")
+            img.load()
+        except Image.DecompressionBombError as exc:
+            raise PipelineError("image has too many pixels") from exc
+        except UnidentifiedImageError as exc:
+            raise PipelineError("not a JPEG, PNG or WebP image") from exc
+        except (OSError, SyntaxError, ValueError) as exc:  # Pillow reports a broken PNG as SyntaxError
+            raise PipelineError("could not decode image") from exc
+        return _shrink_and_orient(img, target_px)
 
-    if detected not in settings.allowed_formats:
-        raise UnsupportedFormatError(f"unsupported image format: {detected}")
 
-    img = ImageOps.exif_transpose(img).convert("RGB")
-
-    # Downscaling first is what makes stroke width consistent across input resolutions.
+def _shrink_and_orient(img: Image.Image, target_px: int) -> Image.Image:
+    """Fit within `target_px`, apply the EXIF rotation and flatten to RGB."""
+    # Shrink first: rotating or converting makes a copy, which is costly at full size. Palette and
+    # other modes that cannot be resampled smoothly have to be converted up front.
+    if img.mode not in {"RGB", "L"}:
+        img = img.convert("RGB")
+    # Downscaling is what makes stroke width consistent across input resolutions.
     scale = target_px / max(img.size)
     if scale < 1:
         img = img.resize(
             (max(1, round(img.width * scale)), max(1, round(img.height * scale))),
             Image.Resampling.LANCZOS,
         )
-    return img
+    return ImageOps.exif_transpose(img).convert("RGB")
 
 
 def _as_png(img: Image.Image) -> bytes:
