@@ -1,0 +1,33 @@
+# Build context: only the workspace manifests, the two members and the frontend are needed.
+.git
+.gitignore
+.github/
+.venv
+.env
+.env.*
+.vscode
+.idea
+
+__pycache__/
+*.py[cod]
+*.egg-info
+build/
+dist/
+wheels/
+
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Tests and fixtures are not shipped; the image is not where the suite runs.
+backend/tests
+storage/tests
+
+# Build inputs and prose are not part of the image.
+Dockerfile
+.dockerignore
+Makefile
+*.md
+!README.md
+!THIRD_PARTY_NOTICES.md

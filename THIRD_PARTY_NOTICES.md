@@ -1,0 +1,109 @@
+# Third-party notices
+
+ColorMe Easy's own code is released under the MIT licence (see [LICENSE](LICENSE)). It depends on
+third-party software and services that carry their own terms. This file summarises them as a
+practical guide; it is not legal advice, and the licence texts shipped with each component are
+what actually apply.
+
+## potrace (GPL-2.0-or-later)
+
+[potrace](https://potrace.sourceforge.net/) by Peter Selinger does the bitmap-to-vector tracing.
+It is licensed under the GNU General Public License, version 2 or later.
+
+* **How it is used.** The backend runs the `potrace` binary as a separate process (via
+  `subprocess`) and exchanges data with it over standard input and output. It does not import or
+  link against potrace. Running a GPL program as a separate process in this way is generally regarded
+  as not making the calling program a derivative work, but that is the common reading, not a
+  guarantee.
+* **Source release.** potrace is not included in this repository or in the Python packages built
+  from it. You install it yourself (for example `apt-get install potrace`).
+* **Container image.** The `Dockerfile` installs Debian's `potrace` package into the runtime
+  image. Anyone who distributes that image (pushes it to a public registry, hands it to a third
+  party, and so on) is distributing GPL software and takes on the GPL's obligations for it, chiefly
+  making the corresponding source available. The build therefore downloads the Debian source package
+  of the installed version into `/usr/share/doc/potrace/source` in the image, so the source travels
+  with the binary. Running the image yourself, without giving it to anyone else, is generally not
+  distribution.
+
+The same applies more broadly to the Debian base image: it contains many packages under their own
+licences (several of them GPL/LGPL), whose copyright files are in `/usr/share/doc/*/copyright`
+inside the image.
+
+## Python dependencies
+
+Runtime dependencies resolved in `uv.lock`, with the licence each declares in its installed
+package metadata (`License-Expression`, or `License`/classifiers where no expression is given).
+Versions are those locked at the time of writing.
+
+### Direct dependencies
+
+| Package | Version | Licence |
+| --- | --- | --- |
+| fastapi | 0.141.1 | MIT |
+| uvicorn[standard] | 0.52.4 | BSD-3-Clause |
+| python-multipart | 0.0.32 | Apache-2.0 |
+| pillow | 12.3.0 | MIT-CMU |
+| google-genai | 2.20.0 | Apache-2.0 |
+| pydantic-settings | 2.15.0 | MIT |
+| sqlalchemy | 2.0.52 | MIT |
+| alembic | 1.19.1 | MIT |
+| psycopg[binary] | 3.3.4 | **LGPL-3.0-only** (see below) |
+| boto3 | 1.43.81 | Apache-2.0 |
+
+### Transitive dependencies
+
+| Licence | Packages |
+| --- | --- |
+| MIT | annotated-doc, annotated-types, anyio, charset-normalizer, h11, httptools, jmespath, mako, pydantic, pydantic-core, pyyaml, six, typing-inspection, urllib3, watchfiles |
+| MIT-0 | cffi |
+| MIT AND PSF-2.0 | greenlet |
+| MIT OR Apache-2.0 | sniffio, uvloop |
+| BSD-3-Clause | click, httpcore, httpx, idna, markupsafe, pycparser, python-dotenv, starlette, websockets |
+| BSD-2-Clause | pyasn1 |
+| BSD (variant not stated) | pyasn1-modules |
+| Apache-2.0 | botocore, distro, google-auth, requests, s3transfer, tenacity |
+| Apache-2.0 OR BSD-3-Clause | cryptography |
+| Dual licence (Apache and BSD classifiers) | python-dateutil |
+| PSF-2.0 | typing-extensions |
+| **MPL-2.0** | certifi (see below) |
+
+`tzdata` (Apache-2.0) is locked as a psycopg dependency but only installed on Windows.
+Development-only tools (pytest, pytest-cov, coverage, ruff and their dependencies) are not part of
+the runtime and are not listed.
+
+### Copyleft components
+
+* **psycopg / psycopg-binary — LGPL-3.0-only.** A weak copyleft licence. Using psycopg as an
+  unmodified, separately installed library is compatible with releasing this project under MIT.
+  If you distribute a modified psycopg, or distribute it in a way that stops users from replacing
+  it, the LGPL's conditions apply to it. The container image ships it as an ordinary package in the
+  virtualenv, which users can replace. The `psycopg-binary` wheel also bundles native libraries
+  (libpq, OpenSSL, Kerberos, OpenLDAP, Cyrus SASL and others), each under its own licence.
+* **certifi — MPL-2.0.** File-level copyleft: changes to certifi's own files must be shared under
+  the MPL; it places no conditions on the code that uses it.
+* **potrace — GPL-2.0-or-later.** Not a Python dependency; see the section above.
+
+Pillow's wheel likewise bundles native image libraries (libjpeg, libpng, libtiff, libwebp,
+freetype, harfbuzz and others) under their own permissive licences.
+
+To regenerate this list after a dependency change, run `uv sync` and read the metadata, for
+example:
+
+```sh
+uv run python -c "import importlib.metadata as m; [print(d.metadata['Name'], d.version, d.metadata.get('License-Expression') or d.metadata.get('License')) for d in m.distributions()]"
+```
+
+## Google Gemini API
+
+Colouring pages are generated by Google's Gemini image model through the Gemini API. Using the
+API is subject to Google's terms of service and usage policies (including the Gemini API
+Additional Terms of Service), which you accept with your own API key. Every conversion sends the
+source photo, the prompt and the bundled style-example images to Google. What Google may retain or
+use that data for depends on your account type and the terms in force; check them before
+processing photos of other people. The terms that govern generated output are Google's, not this
+project's.
+
+## Style examples
+
+The style-example images under `backend/app/style_examples/` must be CC0 or public domain. Their
+sources and credits are listed in `backend/app/style_examples/CREDITS.md`.

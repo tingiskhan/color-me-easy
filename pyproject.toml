@@ -1,0 +1,122 @@
+# Workspace root. Shared tooling lives here; each member owns its own dependencies so a new
+# module can be added under members without touching anything else.
+[project]
+name = "color-me-easy"
+version = "0.1.0"
+description = "Image-to-coloring-page converter with vector (SVG/PDF) output"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["colorme-backend", "colorme-storage"]
+
+[tool.uv.workspace]
+members = ["backend", "storage"]
+
+[tool.uv.sources]
+colorme-backend = { workspace = true }
+colorme-storage = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=6",
+    "httpx>=0.27",
+    "ruff>=0.17.8",
+    "ty>=1.5,<2",
+    "typer>=0.12",
+]
+
+[tool.ruff]
+line-length = 120
+# Ruff reformats Python inside Markdown fences; design.md is prose, not code we own.
+extend-exclude = ["*.md"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+# The DOC rules are still in preview. Only preview rules named in full are enabled.
+preview = true
+explicit-preview-rules = true
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "D",    # pydocstyle, Google convention (see below)
+    "DOC102", # documented parameter that does not exist
+    "DOC201", # missing Returns section
+    "DOC202", # Returns section on something that returns nothing
+    "DOC402", # missing Yields section
+    "DOC403", # Yields section on something that yields nothing
+    "DOC501", # missing Raises section
+    "DOC502", # Raises section for an exception that is not raised
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "A",    # flake8-builtins
+    "ANN",  # flake8-annotations
+    "ARG",  # flake8-unused-arguments
+    "ASYNC", # flake8-async
+    "BLE",  # flake8-blind-except
+    "C90",  # mccabe complexity
+    "C4",   # flake8-comprehensions
+    "DTZ",  # flake8-datetimez
+    "ERA",  # commented-out code
+    "FBT",  # flake8-boolean-trap
+    "FURB", # refurb
+    "G",    # flake8-logging-format
+    "ISC",  # flake8-implicit-str-concat
+    "LOG",  # flake8-logging
+    "PERF", # perflint
+    "PGH",  # pygrep-hooks: no blanket ignores
+    "PIE",  # flake8-pie
+    "PT",   # flake8-pytest-style
+    "RET",  # flake8-return
+    "S",    # flake8-bandit (security)
+    "SIM",  # flake8-simplify
+    "SLF",  # private member access
+    "T20",  # no print
+    "TID",  # flake8-tidy-imports
+    "PTH",  # flake8-use-pathlib
+    "PL",   # pylint
+    "TRY",  # tryceratops
+    "RUF",  # ruff-specific rules
+]
+ignore = [
+    "TRY003", # messages are written where they are raised; a class per message adds nothing
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests read better with literal expectations spelled out inline.
+# Stubs must accept arguments they ignore, and assert or poke at internals; the keys are fake.
+"**/tests/**" = ["PLR2004", "ARG", "S101", "S106", "SLF001", "DOC"]
+# Command-line scripts talk to the terminal.
+"scripts/**" = ["T20"]
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+
+[tool.ruff.lint.isort]
+# Workspace members are installed into the venv, so ruff cannot infer these from layout.
+known-first-party = ["app", "colorme_storage", "tests"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pydoclint]
+# Google style lets a short, obvious function get by on its summary line. Anything longer needs sections.
+ignore-one-line-docstrings = true
+
+[tool.ty.rules]
+# Every rule is on, including the ones ty leaves off by default. Turn one off here, with a reason,
+# rather than scattering ignores.
+all = "error"
+
+[[tool.ty.overrides]]
+# SQLAlchemy types mapped_column() as MappedColumn[Any], so every declared column would be flagged.
+include = ["storage/colorme_storage/models.py"]
+
+[tool.ty.overrides.rules]
+unsound-assignment = "ignore"

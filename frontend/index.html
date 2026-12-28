@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColorMe Easy</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --fg: #1b1b19; --muted: #6c6c66; --line: #dcdcd6;
+    --panel: #ffffff; --accent: #2f6f4f; --accent-fg: #ffffff;
+    --warn-bg: #fdf5e3; --warn-line: #e0c07a; --warn-fg: #6b4e12;
+    --err: #b3261e; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16161a; --fg: #ececeb; --muted: #9b9b96; --line: #32323a;
+      --panel: #1e1e24; --accent: #6fc79a; --accent-fg: #10221a;
+      --warn-bg: #2b2418; --warn-line: #5f4c22; --warn-fg: #e8c98a;
+      --err: #f2857c; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.28);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .3rem; letter-spacing: -.01em; }
+  p.sub { color: var(--muted); margin: 0 0 1.75rem; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+           box-shadow: var(--shadow); }
+
+  /* Drop zone. A <label> is inline by default; without display:block its padding
+     overlaps neighbouring text. */
+  #drop { display: block; text-align: center; cursor: pointer; color: var(--muted);
+          border: 2px dashed var(--line); border-radius: 14px; padding: 2.75rem 1rem;
+          background: var(--panel); transition: border-color .15s, color .15s, padding .15s; }
+  #drop:hover, #drop.over { border-color: var(--accent); color: var(--accent); }
+  #drop input { display: none; }
+  #drop strong { display: block; color: var(--fg); font-size: 1.08rem; margin-bottom: .3rem; }
+  /* Once a photo is loaded the zone collapses so the artwork gets the room. */
+  body.has-photo #drop { padding: .7rem 1rem; }
+  body.has-photo #drop strong, body.has-photo #dropHint { display: none; }
+  #dropLoaded { display: none; font-size: .9rem; }
+  body.has-photo #dropLoaded { display: block; }
+  #removePhoto { margin-left: .6rem; padding: .15rem .6rem; font-size: .82rem; }
+  kbd { font: inherit; font-size: .82em; border: 1px solid var(--line);
+        border-bottom-width: 2px; border-radius: 4px; padding: .05em .35em; }
+
+  #controls { margin-top: 1rem; padding: 1.25rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: center; }
+  .ctrl { flex: 1 1 260px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: .85rem;
+                color: var(--muted); margin-bottom: .3rem; }
+  .ctrl label b { color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  #prompt { width: 100%; min-height: 3.1rem; resize: vertical; font: inherit; font-size: .9rem;
+            color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+            border-radius: 9px; padding: .5rem .65rem; }
+  #prompt:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+  .field { margin-top: 1.1rem; }
+  .field > label { display: flex; justify-content: space-between; font-size: .85rem;
+                   color: var(--muted); margin-bottom: .3rem; }
+  #promptCount { font-variant-numeric: tabular-nums; }
+  #stale { color: var(--warn-fg); }
+
+  .presets { display: flex; align-items: center; gap: .5rem; margin-bottom: 1.1rem;
+             flex-wrap: wrap; }
+  .presets > span { font-size: .85rem; color: var(--muted); margin-right: .15rem; }
+  .presets button { padding: .35rem .8rem; font-size: .9rem; }
+
+  /* The primary action: one thing to click, impossible to miss, and it costs money — so it is
+     never crowded in among the secondary buttons. */
+  .generate { display: block; width: 100%; margin-top: 1.25rem; padding: .8rem 1rem;
+              font-size: 1rem; font-weight: 600; }
+
+  #toolbar { margin-top: 1rem; padding: .7rem .8rem; display: flex; align-items: center;
+             gap: .6rem; flex-wrap: wrap; }
+  button { font: inherit; border: 1px solid var(--line); background: transparent;
+           color: var(--fg); border-radius: 9px; padding: .48rem .95rem; cursor: pointer;
+           transition: border-color .12s, color .12s, background .12s; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.primary:hover:not(:disabled) { color: var(--accent-fg); filter: brightness(1.07); }
+  .spacer { flex: 1 1 auto; }
+
+  /* Segmented original/result switch. */
+  .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 9px;
+               overflow: hidden; }
+  .segmented button { border: 0; border-radius: 0; padding: .48rem .85rem; }
+  .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  .segmented button + button { border-left: 1px solid var(--line); }
+
+  #status { display: flex; align-items: center; gap: .55rem; margin-top: .9rem;
+            font-size: .9rem; color: var(--muted); min-height: 1.4em; }
+  #status.error { color: var(--err); }
+  .spinner { width: 15px; height: 15px; flex: none; border: 2px solid var(--line);
+             border-top-color: var(--accent); border-radius: 50%;
+             animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+  #elapsed { font-variant-numeric: tabular-nums; opacity: .7; }
+
+  #warning { margin-top: .9rem; padding: .65rem .85rem; border-radius: 9px; font-size: .88rem;
+             background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); }
+
+  /* The artwork is ink on paper, so the stage is white in both themes — a transparent SVG
+     over a dark page renders as black strokes on black. */
+  #stage { position: relative; margin-top: .8rem; padding: .85rem; min-height: 300px;
+           display: flex; align-items: center; justify-content: center; }
+  #paper { background: #ffffff; border-radius: 8px; max-width: 100%; line-height: 0;
+           box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  #paper.empty { display: none; }
+  #view { max-width: 100%; max-height: 72vh; display: block; border-radius: 8px; }
+  #placeholder { color: var(--muted); font-size: .92rem; text-align: center; padding: 3rem 1rem; }
+  #busy { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+          background: color-mix(in srgb, var(--panel) 72%, transparent); border-radius: 14px; }
+  body.busy #busy { display: flex; }
+  #busy .spinner { width: 26px; height: 26px; border-width: 3px; }
+  /* Gallery of previously generated pages. */
+  #gallery { margin-top: 1.75rem; }
+  #gallery h2 { font-size: .95rem; font-weight: 600; color: var(--muted); margin: 0 0 .7rem;
+                letter-spacing: .01em; }
+  #grid { display: grid; gap: .8rem;
+          grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .tile { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; padding: 0;
+          background: #ffffff; cursor: pointer; display: block; line-height: 0; }
+  .tile:hover { border-color: var(--accent); }
+  .tile img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; background: #fff; }
+  .tile figcaption { font-size: .72rem; color: var(--muted); background: var(--panel);
+                     padding: .35rem .5rem; line-height: 1.35; text-align: left; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ColorMe Easy</h1>
+  <p class="sub" id="sub">Turn a photo — or just a description — into a printable colouring page. Your photo
+    or description is sent to Google's Gemini API to be drawn, and is subject to Google's terms and
+    privacy policy.</p>
+
+  <label id="drop">
+    <input type="file" id="picker" accept="image/jpeg,image/png,image/webp">
+    <strong>Drop a photo here</strong>
+    <span id="dropHint">paste with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or click to choose · JPEG, PNG or WebP · up to 15 MB<br>no photo? just describe a picture below</span>
+    <span id="dropLoaded"><span id="dropName"></span><button type="button" id="removePhoto">Remove photo</button></span>
+  </label>
+
+  <section class="panel" id="controls">
+    <div class="presets">
+      <span>Preset</span>
+      <button type="button" data-detail="2" data-thickness="4">Toddler</button>
+      <button type="button" data-detail="5" data-thickness="3">Kids</button>
+      <button type="button" data-detail="9" data-thickness="1">Advanced</button>
+    </div>
+    <div class="row">
+      <div class="ctrl">
+        <label for="detail">Detail <b id="detailVal">5</b></label>
+        <input type="range" id="detail" min="1" max="10" step="1" value="5">
+      </div>
+      <div class="ctrl">
+        <label for="thickness">Line thickness <b id="thicknessVal">3</b></label>
+        <input type="range" id="thickness" min="1" max="5" step="1" value="3">
+      </div>
+    </div>
+    <div class="field">
+      <label for="prompt">
+        <span id="promptLabel">Describe what to draw</span>
+        <span id="promptCount">0/500</span>
+      </label>
+      <textarea id="prompt" maxlength="500" rows="2"></textarea>
+    </div>
+    <div class="field" id="orientationField">
+      <label>Page</label>
+      <div class="segmented" id="orientation">
+        <button type="button" data-orientation="portrait" aria-pressed="true">Portrait</button>
+        <button type="button" data-orientation="landscape" aria-pressed="false">Landscape</button>
+      </div>
+    </div>
+    <button type="button" id="generate" class="primary generate">Create colouring page</button>
+    <div id="status"><span id="spinner" class="spinner hidden"></span><span id="statusText"></span><span id="elapsed"></span><span id="stale"></span></div>
+    <div id="warning" class="hidden"></div>
+  </section>
+
+  <section id="toolbar" class="panel hidden">
+    <div class="segmented" id="switcher">
+      <button type="button" id="showResult" aria-pressed="true">Colouring page</button>
+      <button type="button" id="showOriginal" aria-pressed="false">Original</button>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" id="printBtn">Print</button>
+    <button type="button" id="dlSvg">Download SVG</button>
+    <button type="button" id="dlPdf">Download PDF</button>
+  </section>
+
+  <section id="stage" class="panel">
+    <div id="placeholder">Your colouring page will appear here.</div>
+    <div id="paper" class="empty"><img id="view" alt="Colouring page"></div>
+    <div id="busy"><span class="spinner"></span></div>
+  </section>
+
+  <section id="gallery" class="hidden">
+    <h2>Previously made</h2>
+    <div id="grid"></div>
+  </section>
+</main>
+
+<script>
+const MAX_BYTES = 15 * 1024 * 1024;
+const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+
+const el = (id) => document.getElementById(id);
+const drop = el("drop"), picker = el("picker"), controls = el("controls");
+const paper = el("paper"), view = el("view"), placeholder = el("placeholder");
+const stage = el("stage");
+const status = el("status"), statusText = el("statusText"), elapsed = el("elapsed");
+const spinner = el("spinner"), warning = el("warning");
+const detail = el("detail"), thickness = el("thickness");
+
+// The one text box means two different things. With a photo it amends the redraw; without one
+// it is the whole brief, so it is required and worded as such.
+const PROMPT_MODES = {
+  photo: {
+    label: "Extra instructions (optional)",
+    placeholder: "e.g. remove the text in the background · leave out the fence · make the sky empty",
+  },
+  text: {
+    label: "Describe what to draw",
+    placeholder: "e.g. a dragon riding a bicycle · a fox asleep under a mushroom · a rocket over the moon",
+  },
+};
+const showResult = el("showResult"), showOriginal = el("showOriginal");
+const gallery = el("gallery"), grid = el("grid"), toolbar = el("toolbar");
+const promptBox = el("prompt"), promptCount = el("promptCount");
+const generateBtn = el("generate"), staleHint = el("stale");
+const promptLabel = el("promptLabel"), orientationField = el("orientationField");
+
+let file = null, originalUrl = null, resultUrl = null;
+// Blob URLs must be revoked; gallery URLs are remote and must not be. Revoking the wrong one
+// either leaks memory or destroys an image still on screen.
+let resultIsBlob = false;
+
+function setResult(url, isBlob) {
+  if (resultIsBlob && resultUrl) URL.revokeObjectURL(resultUrl);
+  resultUrl = url;
+  resultIsBlob = isBlob;
+}
+let viewing = "result";      // which image the stage is showing
+let seq = 0;                 // guards against out-of-order preview responses
+let tick = null, startedAt = 0;
+// Every render calls the image model: ~18s and real money. So nothing is generated until it is
+// asked for, and changed settings are flagged rather than fired automatically.
+let dirty = false;
+// Whether the server has an image model to draw with. Assumed until /api/status says otherwise.
+let available = true;
+// Page shape for a described picture. A photo brings its own, so this is ignored once one is loaded.
+let orientation = "portrait";
+
+// Reason codes from the API. The provider's own error text names internal quota metrics, so
+// the server sends a short code and the wording lives here.
+const REASONS = {
+  not_configured: "No image-model API key is configured on the server.",
+  quota: "The image model's quota is exhausted — image generation isn't available on the "
+       + "Gemini free tier, so billing may not be enabled.",
+  auth: "The image-model API key was rejected.",
+  unavailable: "The image model is temporarily unavailable.",
+  timeout: "The image model took too long to respond.",
+  refused: "The image model declined to draw this.",
+  invalid_request: "The image model rejected the request.",
+  unknown: "The image model could not be reached.",
+};
+
+function say(msg, isError = false) {
+  statusText.textContent = msg;
+  status.classList.toggle("error", isError);
+}
+
+// A real elapsed counter, not a fake progress bar: generation takes seconds and varies, so the
+// honest thing is to show how long it has actually been running.
+function startBusy(msg) {
+  say(msg);
+  spinner.classList.remove("hidden");
+  document.body.classList.add("busy");
+  startedAt = Date.now();
+  elapsed.textContent = "";
+  clearInterval(tick);
+  tick = setInterval(() => {
+    const seconds = Math.round((Date.now() - startedAt) / 1000);
+    elapsed.textContent = seconds >= 1 ? `${seconds}s` : "";
+    if (seconds === 12) say(`${msg} — this can take a while on a big photo`);
+  }, 250);
+}
+
+function stopBusy() {
+  clearInterval(tick);
+  tick = null;
+  spinner.classList.add("hidden");
+  document.body.classList.remove("busy");
+  elapsed.textContent = "";
+}
+
+function showWarning(reason) {
+  warning.classList.toggle("hidden", !reason);
+  if (reason) {
+    warning.textContent =
+      "Colouring pages can't be created right now. " + (REASONS[reason] ?? REASONS.unknown);
+  }
+}
+
+// Only ever assign a src we actually have; an empty <img> renders as a broken-image icon.
+function render() {
+  const url = viewing === "original" ? originalUrl : (resultUrl ?? originalUrl);
+  const showingOriginal = url === originalUrl;
+  showResult.setAttribute("aria-pressed", String(!showingOriginal));
+  showOriginal.setAttribute("aria-pressed", String(showingOriginal));
+  view.alt = showingOriginal ? "Original photo" : "Colouring page";
+
+  if (!url) {
+    paper.classList.add("empty");
+    placeholder.classList.remove("hidden");
+    view.removeAttribute("src");
+    return;
+  }
+  view.src = url;
+  paper.classList.remove("empty");
+  placeholder.classList.add("hidden");
+}
+
+function setBusyButtons(busy) {
+  // The result actions live in their own panel now, so both have to be covered.
+  for (const b of document.querySelectorAll("#controls button, #toolbar button")) {
+    b.disabled = busy;
+  }
+  if (!busy) refreshActions();
+}
+
+// What to do next, shown whenever nothing is running and nothing has gone wrong.
+function hint() {
+  if (!available) return say("");   // the warning banner already says why
+  if (file) return say("Add any instructions, then create the colouring page.");
+  say("Drop a photo above, or describe a picture and create it.");
+}
+
+// The download and print buttons reuse the generated page, so they are meaningless without one.
+function refreshActions() {
+  const fresh = Boolean(resultUrl && resultIsBlob);   // generated in this session
+  const shown = Boolean(resultUrl);                   // anything on the stage, gallery included
+  const mode = PROMPT_MODES[file ? "photo" : "text"];
+  promptLabel.textContent = mode.label;
+  promptBox.placeholder = mode.placeholder;
+  orientationField.classList.toggle("hidden", Boolean(file));
+  // Original/result only means something when there is an original.
+  el("switcher").classList.toggle("hidden", !file);
+  // The toolbar acts on a result, so it stays out of the way until there is one.
+  toolbar.classList.toggle("hidden", !shown);
+  generateBtn.textContent = fresh ? "Regenerate" : "Create colouring page";
+  generateBtn.disabled = !available || (!file && !promptBox.value.trim());
+  // Print and SVG reuse whatever is displayed; PDF needs a re-render, so it needs the source.
+  // Re-rendering a description would draw a different picture from the one on screen.
+  for (const id of ["dlSvg", "printBtn"]) el(id).disabled = !shown;
+  el("dlPdf").disabled = !file;
+  el("dlPdf").title = file ? "" : "PDF needs a photo to re-render from — use Print and save as PDF instead.";
+  staleHint.textContent = fresh && dirty ? "settings changed — regenerate to apply" : "";
+}
+
+function markDirty() {
+  dirty = true;
+  refreshActions();
+}
+
+function accept(f) {
+  if (!ALLOWED.includes(f.type)) return say("Please choose a JPEG, PNG or WebP image.", true);
+  if (f.size > MAX_BYTES) return say("That file is larger than 15 MB.", true);
+
+  file = f;
+  if (originalUrl) URL.revokeObjectURL(originalUrl);
+  setResult(null, false);
+  originalUrl = URL.createObjectURL(f);
+  viewing = "result";
+
+  document.body.classList.add("has-photo");
+  el("dropName").textContent = `${f.name} · click or paste to replace`;
+  dirty = false;
+  render();            // shows the photo immediately, so the stage is never empty
+  refreshActions();
+  hint();
+}
+
+// Back to drawing from a description. Whatever is on the stage stays there.
+function removePhoto() {
+  file = null;
+  if (originalUrl) URL.revokeObjectURL(originalUrl);
+  originalUrl = null;
+  picker.value = "";   // so choosing the same file again still fires `change`
+  viewing = "result";
+  document.body.classList.remove("has-photo");
+  render();
+  refreshActions();
+  hint();
+}
+
+// With a photo the text amends the redraw; without one it is the subject, and goes to the
+// endpoint that draws from a description alone.
+function request(fmt, preview) {
+  const fd = new FormData();
+  fd.append("format", fmt);
+  fd.append("detail", detail.value);
+  fd.append("thickness", thickness.value);
+  fd.append("preview", preview ? "true" : "false");
+  const text = promptBox.value.trim();
+  if (file) {
+    fd.append("file", file);
+    fd.append("instructions", text);
+    return { url: "/api/convert", body: fd };
+  }
+  fd.append("prompt", text);
+  fd.append("orientation", orientation);
+  return { url: "/api/generate", body: fd };
+}
+
+async function post(fmt, preview) {
+  const { url, body } = request(fmt, preview);
+  const res = await fetch(url, { method: "POST", body });
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      // Validation errors carry a list, not a sentence; only a string is fit to show.
+      const detail = (await res.json()).detail;
+      if (typeof detail === "string") message = detail;
+    } catch { /* non-JSON error body */ }
+    throw new Error(message);
+  }
+  return res.blob();
+}
+
+async function convert() {
+  if (generateBtn.disabled) return;
+  const mine = ++seq;
+  setBusyButtons(true);
+  startBusy(file ? "Redrawing with the image model…" : "Drawing with the image model…");
+  try {
+    // Full resolution, not a preview: one paid generation per click, reused by download+print.
+    const blob = await post("svg", false);
+    if (mine !== seq) return;              // a newer request already won
+    setResult(URL.createObjectURL(blob), true);
+    dirty = false;
+    render();
+    say("");
+    loadGallery();
+  } catch (err) {
+    if (mine === seq) say(err.message, true);
+  } finally {
+    if (mine === seq) { stopBusy(); setBusyButtons(false); }
+  }
+}
+
+function saveBlob(blob, fmt) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `coloring-page.${fmt}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// The displayed page as a blob. Already-generated and stored pages are both same-origin, so
+// neither costs another generation.
+async function currentBlob() {
+  if (!resultUrl) throw new Error("Nothing to save yet.");
+  return await (await fetch(resultUrl)).blob();
+}
+
+async function download(fmt) {
+  setBusyButtons(true);
+  try {
+    if (fmt === "svg") {
+      saveBlob(await currentBlob(), "svg");   // reuse; no second generation
+      return;
+    }
+    // PDF is a different vectorisation of the same drawing, so it needs a re-render.
+    startBusy("Rendering PDF…");
+    saveBlob(await post("pdf", false), "pdf");
+    loadGallery();
+  } catch (err) {
+    say(err.message, true);
+  } finally {
+    stopBusy();
+    setBusyButtons(false);
+  }
+}
+
+picker.addEventListener("change", (e) => e.target.files[0] && accept(e.target.files[0]));
+
+// The button sits inside the drop zone's <label>, so stop the click from opening the picker.
+el("removePhoto").addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  removePhoto();
+});
+
+for (const b of el("orientation").querySelectorAll("button")) {
+  b.addEventListener("click", () => {
+    orientation = b.dataset.orientation;
+    for (const other of el("orientation").querySelectorAll("button")) {
+      other.setAttribute("aria-pressed", String(other === b));
+    }
+    markDirty();
+  });
+}
+
+for (const evt of ["dragenter", "dragover"]) {
+  drop.addEventListener(evt, (e) => { e.preventDefault(); drop.classList.add("over"); });
+}
+for (const evt of ["dragleave", "drop"]) {
+  drop.addEventListener(evt, (e) => { e.preventDefault(); drop.classList.remove("over"); });
+}
+drop.addEventListener("drop", (e) => e.dataTransfer.files[0] && accept(e.dataTransfer.files[0]));
+
+// Clipboard paste from anywhere on the page. Screenshots arrive as nameless blobs, so give
+// them a filename before handing them to the same path as a picked file.
+document.addEventListener("paste", (e) => {
+  const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
+  const blob = item?.getAsFile();
+  if (!blob) return;
+  e.preventDefault();
+  const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+  accept(new File([blob], `pasted.${ext}`, { type: blob.type }));
+});
+
+for (const [input, label] of [[detail, "detailVal"], [thickness, "thicknessVal"]]) {
+  input.addEventListener("input", () => {
+    el(label).textContent = input.value;
+    markDirty();
+  });
+}
+
+promptBox.addEventListener("input", () => {
+  promptCount.textContent = `${promptBox.value.length}/500`;
+  markDirty();
+});
+
+for (const b of controls.querySelectorAll("button[data-detail]")) {
+  b.addEventListener("click", () => {
+    detail.value = b.dataset.detail;
+    thickness.value = b.dataset.thickness;
+    el("detailVal").textContent = detail.value;
+    el("thicknessVal").textContent = thickness.value;
+    markDirty();
+  });
+}
+
+showResult.addEventListener("click", () => { viewing = "result"; render(); });
+showOriginal.addEventListener("click", () => { viewing = "original"; render(); });
+function printPage() {
+  if (!resultUrl) return;
+  try {
+    // Print exactly what is on screen. Generations are already full resolution, and stored
+    // pages are served same-origin, so nothing needs re-rendering.
+    const url = resultUrl;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    frame.srcdoc = `<!doctype html><style>
+        @page { margin: 12mm; }
+        html,body { margin:0; height:100%; background:#fff; }
+        img { width:100%; height:100%; object-fit:contain; }
+      </style><img src="${url}" alt="">`;
+    frame.onload = () => {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      // Leave it long enough for the print dialog to take its snapshot.
+      setTimeout(() => frame.remove(), 60000);
+    };
+    document.body.append(frame);
+    say("");
+  } catch (err) {
+    say(err.message, true);
+  }
+}
+
+generateBtn.addEventListener("click", convert);
+el("printBtn").addEventListener("click", printPage);
+el("dlSvg").addEventListener("click", () => download("svg"));
+el("dlPdf").addEventListener("click", () => download("pdf"));
+
+// Pages already made, from the object store. Only full-resolution renders are kept, so this
+// fills up as downloads happen rather than on every slider movement.
+async function loadGallery() {
+  let pages = [];
+  try {
+    pages = (await (await fetch("/api/pages?limit=24")).json()).pages ?? [];
+  } catch { return; }        // advisory: a gallery that cannot load is not an error
+
+  gallery.classList.toggle("hidden", pages.length === 0);
+  refreshActions();
+  grid.replaceChildren();
+  for (const page of pages) {
+    const tile = document.createElement("figure");
+    tile.className = "tile";
+    tile.tabIndex = 0;
+
+    const img = document.createElement("img");
+    img.src = page.url;
+    img.alt = `Colouring page from ${new Date(page.created_at).toLocaleString()}`;
+    img.loading = "lazy";
+
+    const caption = document.createElement("figcaption");
+    const when = new Date(page.created_at).toLocaleString(undefined,
+      { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    caption.textContent = `${when} · ${page.format.toUpperCase()}`;
+
+    // Clicking shows it full size in the stage, without disturbing the current upload.
+    const open = () => {
+      setResult(page.url, false);
+      viewing = "result";
+      dirty = false;
+      render();
+      refreshActions();
+      stage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    tile.addEventListener("click", open);
+    tile.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+
+    tile.append(img, caption);
+    grid.append(tile);
+  }
+}
+
+// Warn before the user waits on a conversion, not after.
+fetch("/api/status")
+  .then((r) => r.json())
+  .then((s) => {
+    available = s.available;
+    if (!available) showWarning("not_configured");
+    refreshActions();
+    hint();
+    if (s.storage?.enabled) loadGallery();
+  })
+  .catch(() => { /* advisory only; conversions still work */ });
+
+refreshActions();
+hint();
+</script>
+</body>
+</html>
