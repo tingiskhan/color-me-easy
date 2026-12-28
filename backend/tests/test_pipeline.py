@@ -4,10 +4,12 @@ import re
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageFile
 
+from app import pipeline
+from app.config import settings
 from app.generative import Options
-from app.pipeline import PipelineError, UnsupportedFormatError, VectorizeError, _decode, convert, vectorize
+from app.pipeline import PipelineError, VectorizeError, _decode, convert, vectorize
 
 from .conftest import FakeClient, encode, two_block_image
 
@@ -22,17 +24,56 @@ def test_exif_orientation_is_applied() -> None:
     assert height > width
 
 
+def test_exif_orientation_survives_downscaling() -> None:
+    """The photo is shrunk before it is rotated, which must not lose the orientation tag."""
+    exif = Image.Exif()
+    exif[274] = 6
+    assert _decode(encode(two_block_image(1200, 600), fmt="JPEG", exif=exif), 400).size == (200, 400)
+
+
+def test_palette_image_becomes_rgb() -> None:
+    """Palette pixels are indices, so they are converted before being resampled."""
+    img = _decode(encode(two_block_image(1200, 600).convert("P")), 400)
+    assert (img.mode, img.size) == ("RGB", (400, 200))
+
+
 def test_undecodable_input_raises_pipeline_error() -> None:
     """Garbage bytes are a client error, not a crash."""
     with pytest.raises(PipelineError):
         _decode(b"this is not an image", 400)
 
 
-def test_format_allowlist_rejects_bmp() -> None:
-    """The allowlist is checked against Pillow's detected format, not a MIME type."""
-    data = encode(two_block_image(40, 40), fmt="BMP")
-    with pytest.raises(UnsupportedFormatError):
+@pytest.mark.parametrize("fmt", ["BMP", "GIF", "JPEG2000", "TIFF"])
+def test_other_formats_never_reach_their_decoder(monkeypatch: pytest.MonkeyPatch, fmt: str) -> None:
+    """Rejecting a format after decoding it would still expose its decoder to the upload."""
+    data = encode(two_block_image(40, 40), fmt=fmt)
+
+    def fail(self: ImageFile.ImageFile) -> None:
+        pytest.fail(f"{self.format} was decoded")
+
+    monkeypatch.setattr(ImageFile.ImageFile, "load", fail)
+    with pytest.raises(PipelineError, match="not a JPEG, PNG or WebP"):
         _decode(data, 400)
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_accepted_formats_are_decoded(fmt: str) -> None:
+    """Every format the page offers gets through the allowlist."""
+    assert _decode(encode(two_block_image(40, 20), fmt=fmt), 400).size == (40, 20)
+
+
+def test_truncated_image_raises_pipeline_error() -> None:
+    """A recognised format with a broken body is still a client error."""
+    with pytest.raises(PipelineError, match="could not decode"):
+        _decode(encode(two_block_image(400, 400), fmt="JPEG")[:-200], 400)
+
+
+def test_pixel_limit_is_exact(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pillow only warns between one and two times its limit, so the limit is checked here too."""
+    monkeypatch.setattr(pipeline, "settings", settings.model_copy(update={"max_image_pixels": 100}))
+    assert _decode(encode(two_block_image(10, 10)), 400).size == (10, 10)
+    with pytest.raises(PipelineError, match="too many pixels"):
+        _decode(encode(two_block_image(11, 10)), 400)
 
 
 def test_iphone_mpo_is_accepted() -> None:

@@ -91,7 +91,7 @@ and an unconfigured subsystem simply stays off — but without `GEMINI_API_KEY` 
 | `COLORME_GEMINI_IMAGE_SIZE` | `2K` | Output size for a full render (`1K` for previews). |
 | `COLORME_GEMINI_MAX_EXAMPLES` | `2` | Style pairs sent per request. Each one is billed as input tokens on *every* call. |
 | `COLORME_GEMINI_TIMEOUT_SECONDS` | `90` | Per-request timeout to the model. |
-| `COLORME_MAX_UPLOAD_BYTES` | `15728640` | Upload cap, enforced by counting bytes as they are read. |
+| `COLORME_MAX_UPLOAD_BYTES` | `15728640` | Upload cap. The request body is counted as it arrives and cut off just above this. |
 | `COLORME_MAX_INSTRUCTION_CHARS` | `500` | Cap on the free-text instructions field. |
 | `COLORME_DATABASE_URL` | — | SQLAlchemy URL. **Needs the `+psycopg` suffix.** |
 | `COLORME_DATABASE_POOL_SIZE` | `5` | Connection pool size. |
@@ -138,7 +138,7 @@ persistence — it stays off until both are configured. `GET /api/status` report
 `instructions` is appended to the prompt last, labelled as coming from the user, so it reads as an
 amendment to the style brief rather than a replacement for it.
 
-Responses: `200` · `400` malformed image or disallowed format · `413` over the upload cap ·
+Responses: `200` · `400` malformed image or disallowed format · `403` sent by another site's page · `413` over the upload cap ·
 `422` out-of-range parameters, or the model refused the photo · `500` potrace failure ·
 `503` the image model is unconfigured or unavailable.
 
@@ -194,14 +194,14 @@ the image to the GitHub Container Registry:
 
 | Tag | Published on |
 | :--- | :--- |
-| `ghcr.io/tingiskhan/color-me-easy:<version>` | a `v<version>` git tag, e.g. `v0.1.0` → `0.1.0` |
+| `ghcr.io/tingiskhan/color-me-easy:<version>` | a `v<version>` git tag, e.g. `v0.1.1` → `0.1.1` |
 | `ghcr.io/tingiskhan/color-me-easy:<short sha>` | every push to `master` |
 
 There is no `:latest`: with it, a restart can silently change what is running.
 
 ```bash
 docker run --rm -p 8000:8000 --read-only --tmpfs /tmp --env-file .env \
-  ghcr.io/tingiskhan/color-me-easy:0.1.0
+  ghcr.io/tingiskhan/color-me-easy:0.1.1
 ```
 
 **There is no authentication and no rate limiting, and every conversion is billed to your Gemini
@@ -211,7 +211,7 @@ With a database configured, apply migrations before starting a release that carr
 them as a separate step rather than on container start, so a bad migration fails once and visibly:
 
 ```bash
-docker run --rm --env-file .env ghcr.io/tingiskhan/color-me-easy:0.1.0 \
+docker run --rm --env-file .env ghcr.io/tingiskhan/color-me-easy:0.1.1 \
   alembic -c storage/alembic.ini upgrade head
 ```
 
@@ -222,6 +222,8 @@ What is worth knowing on any platform (§8 of `design.md` has the reasoning):
   a too-large upload is refused by the application rather than by the proxy.
 * **The root filesystem can be read-only, but `/tmp` must be writable.** Nothing durable touches
   disk, but uploads past ~1 MB are spooled to a temp file and fail to parse without it.
+* **A proxy must pass the original `Host` header on.** Requests made by other sites' pages are
+  refused, and over plain HTTP that is decided by comparing `Origin` with `Host`.
 * **It runs as uid 10001** and needs no capabilities.
 * **`GET /healthz` is the probe**, with a timeout of about 5 s: a conversion occupies a threadpool
   worker for ~18 s, and a 1 s timeout under load gets the container killed mid-request.

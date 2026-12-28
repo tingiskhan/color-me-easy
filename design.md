@@ -183,7 +183,7 @@ Presets: *Toddler* `(2, 4)` · *Kids* `(5, 3)` · *Advanced* `(9, 1)`.
 as an amendment to the style brief rather than a replacement for it ("remove the text in the
 background", "leave out the fence").
 
-Responses: `200` · `400` malformed image or disallowed format · `413` over `MAX_UPLOAD_BYTES` ·
+Responses: `200` · `400` malformed image or disallowed format · `403` cross-site · `413` over `MAX_UPLOAD_BYTES` ·
 `422` out-of-range params, or the model refused · `500` potrace failure · `503` image model
 unconfigured or unavailable. Errors from the model carry `X-Colorme-Failure-Reason` (§5).
 

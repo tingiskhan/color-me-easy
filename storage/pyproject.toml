@@ -1,6 +1,6 @@
 [project]
 name = "colorme-storage"
-version = "0.1.0"
+version = "0.1.1"
 description = "Database models and object storage for ColorMe Easy"
 requires-python = ">=3.12"
 license = "MIT"

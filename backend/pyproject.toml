@@ -1,6 +1,6 @@
 [project]
 name = "colorme-backend"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pipeline and HTTP API for ColorMe Easy"
 requires-python = ">=3.12"
 license = "MIT"
@@ -8,7 +8,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "python-multipart>=0.0.12",
-    "pillow>=11.0",
+    "pillow>=13.0",
     "google-genai>=2.20.0",
     "pydantic-settings>=2.15.0",
     "colorme-storage",

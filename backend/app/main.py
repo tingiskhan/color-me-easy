@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.generative import FAILURE_MESSAGES, FailureReason, Options
+from app.guards import BodyLimit, CrossSiteGuard
 from app.pipeline import Conversion, GenerationUnavailableError, PipelineError, VectorizeError, convert, generate
 from app.storage import page_content, persist, recent_pages, storage_status
 
@@ -55,11 +56,13 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="ColorMe Easy", lifespan=lifespan)
+app.add_middleware(BodyLimit, max_bytes=settings.max_upload_bytes + settings.max_form_overhead_bytes)
+app.add_middleware(CrossSiteGuard)  # added last, so it runs first
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
 def _read_capped(upload: UploadFile) -> bytes:
-    """Read the upload in chunks, aborting past the cap. Content-Length is not trusted."""
+    """Read the upload in chunks, aborting past the exact cap. BodyLimit has already bounded the body."""
     chunks: list[bytes] = []
     total = 0
     while chunk := upload.file.read(settings.upload_chunk_bytes):

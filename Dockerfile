@@ -48,7 +48,10 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
 
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin colorme
 
+# MALLOC_ARENA_MAX: glibc otherwise keeps a freed photo's memory in each request thread's own arena,
+# so a handful of large uploads would add up to gigabytes that are never returned.
 ENV PATH=/app/.venv/bin:$PATH \
+    MALLOC_ARENA_MAX=2 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FRONTEND_DIR=/app/frontend
